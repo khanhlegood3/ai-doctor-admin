@@ -223,7 +223,7 @@ t=0ms   Browser load trang
 
 t=5ms   AuthContext.jsx khởi tạo
         → getSavedSession() từ localStorage (đồng bộ)
-        → tìm thấy { email: "khanhlegood1@gmail.com" }
+        → tìm thấy { email: "user@example.com" }
         → setUser({ uuid: "HEALTH-...", name: "Lê Xuân Khánh" })
         ← XONG NGAY, không cần đợi IndexedDB
 
@@ -611,8 +611,8 @@ t=5ms ─────┤  memDb = null
            │
            │  AuthContext.jsx execute:
 t=6ms ─────┤  getSavedSession() → localStorage ["cdoc_session"]
-           │  → { email: "khanhlegood1@gmail.com" }
-           │  → getUsers()["khanhlegood1@gmail.com"]
+           │  → { email: "user@example.com" }
+           │  → getUsers()["user@example.com"]
            │  → setUser({ uuid: "HEALTH-20260101-xxx", name: "Khánh" })
            │  ← XONG NGAY (đồng bộ)
            │

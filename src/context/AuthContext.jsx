@@ -4,27 +4,15 @@ import { updateAnonSession, clearAllGuestData } from '../lib/anonDB.js'
 
 import { getOrCreateAnonymous, consumeAnonymous, publishIdentity, withIdentityLock, createGuestProfile } from '../../public/device-identity.js'
 
+import { enrichRoleFields, ROLE_SUB_ADMIN, MEMBERSHIP_VIP_PRO } from '../lib/userRoles.js'
+
 const AuthContext = createContext(null)
-const ADMIN_EMAIL = 'khanhlegood1@gmail.com'
 
 // ─── Vai trò (role) & Gói thành viên (membership) ─────────────────────────
-// role: 'admin' (Super Admin — cố định theo ADMIN_EMAIL) | 'sub_admin' | 'user'
+// role: 'admin' (Super Admin — cố định theo cấu hình server) | 'sub_admin' | 'user'
 // membership: 'vip_pro' | 'free'
 // Lưu trực tiếp trong record user trong localStorage (cdoc_users), do
 // Super Admin gán/thu hồi qua panel Quản Trị Vai Trò & Thành Viên.
-const ROLE_SUB_ADMIN = 'sub_admin'
-const MEMBERSHIP_VIP_PRO = 'vip_pro'
-function enrichRoleFields(u) {
-  const role = u.email === ADMIN_EMAIL ? 'admin' : (u.role || 'user')
-  const membership = u.membership || 'free'
-  return {
-    role,
-    membership,
-    isSubAdmin: role === ROLE_SUB_ADMIN,
-    isVIPPro: membership === MEMBERSHIP_VIP_PRO,
-  }
-}
-
 const getUsers = () => { try { return JSON.parse(localStorage.getItem('cdoc_users') || '{}') } catch { return {} } }
 const saveUsers = (u) => localStorage.setItem('cdoc_users', JSON.stringify(u))
 const getSavedSession = () => { try { return JSON.parse(localStorage.getItem('cdoc_session') || 'null') } catch { return null } }
@@ -193,7 +181,19 @@ export function AuthProvider({ children }) {
           }
           await consumeAnonymous(restored.uuid).catch(e => console.warn('Không hoàn tất được phiên nâng cấp trước đó:', e))
           publishIdentity(restored)
-          setUser({ ...restored, isAdmin: session.email === ADMIN_EMAIL, ...enrichRoleFields(restored) })
+          // Never trust a cached admin flag. Recheck server configuration using
+          // the existing device secret; offline/error/missing config => no admin.
+          let isAdmin = false
+          try {
+            const res = await fetch('/api/user-profile', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              signal: AbortSignal.timeout(10000),
+              body: JSON.stringify({ action: 'checkAdminAccess', uuid: restored.uuid, secret: getOrCreateProfileSecret(restored.uuid) }),
+            })
+            const data = await res.json().catch(() => ({}))
+            isAdmin = res.ok && data.isAdmin === true
+          } catch { /* fail closed, normal account can still restore */ }
+          setUser({ ...restored, ...enrichRoleFields(restored, isAdmin) })
           setLoading(false)
           return
         }
@@ -309,8 +309,8 @@ export function AuthProvider({ children }) {
   }, [user?.uuid, user?.apiAccessStatus, user?.isAnonymous, user?.email])
 
   // Enrich and save a new or returning user, then set as current session
-  const _finalize = (u) => {
-    const enriched = { ...u, isAdmin: u.email === ADMIN_EMAIL, ...enrichRoleFields(u) }
+  const _finalize = (u, serverIsAdmin = false) => {
+    const enriched = { ...u, ...enrichRoleFields(u, serverIsAdmin) }
     saveSession({ email: u.email })
     publishIdentity(enriched)
     setUser(enriched)
@@ -407,7 +407,7 @@ export function AuthProvider({ children }) {
       const account = {
         ...(sameGuest ? anon : {}), ...existing,
         uuid: data.uuid, email: profile.email, provider: 'google',
-        isAnonymous: false, isAdmin: profile.email === ADMIN_EMAIL,
+        isAnonymous: false,
         name: existing?.name || profile.name,
         given_name: existing?.given_name || profile.given_name,
         family_name: existing?.family_name || profile.family_name,
@@ -422,7 +422,7 @@ export function AuthProvider({ children }) {
       saveUsers(users)
       if (sameGuest) await consumeAnonymous(data.uuid)
       setNeedsProfileSetup(!account.profileComplete)
-      return _finalize(account)
+      return _finalize(account, data.isAdmin === true)
     })
   }
 
@@ -607,7 +607,7 @@ export function AuthProvider({ children }) {
     users[user.email] = updated
     saveUsers(users)
     syncPrimaryPatientNameInFamilyTree(user.uuid, updated.name, updated.avatar)
-    const enriched = { ...updated, isAdmin: user.isAdmin }
+    const enriched = { ...updated, ...enrichRoleFields(updated, user.isAdmin) }
     setUser(enriched)
     return enriched
   }
@@ -648,7 +648,7 @@ export function AuthProvider({ children }) {
     const updated = { ...existingUser, linkedProviders, linkedAccounts }
     users[user.email] = updated
     saveUsers(users)
-    const enriched = { ...updated, isAdmin: user.isAdmin }
+    const enriched = { ...updated, ...enrichRoleFields(updated, user.isAdmin) }
     setUser(enriched)
     return enriched
   }
@@ -667,7 +667,7 @@ export function AuthProvider({ children }) {
     const updated = { ...existingUser, linkedProviders, linkedAccounts }
     users[user.email] = updated
     saveUsers(users)
-    const enriched = { ...updated, isAdmin: user.isAdmin }
+    const enriched = { ...updated, ...enrichRoleFields(updated, user.isAdmin) }
     setUser(enriched)
     return enriched
   }
@@ -676,7 +676,7 @@ export function AuthProvider({ children }) {
   // Removes the user record and related family-tree data, then logs out. Cannot be undone.
   const deleteAccount = () => {
     if (!user) return
-    if (user.email === ADMIN_EMAIL) throw new Error('Không thể xoá tài khoản Quản trị viên.')
+    if (user.isAdmin) throw new Error('Không thể xoá tài khoản Quản trị viên.')
 
     if (user.isAnonymous) {
       // Guest account: wipe local IndexedDB progress entirely
@@ -772,29 +772,29 @@ export function AuthProvider({ children }) {
   }
 
 
-  const getAllUsers = () => Object.values(getUsers()).map(u => ({ ...u, isAdmin: u.email === ADMIN_EMAIL, ...enrichRoleFields(u) }))
+  const getAllUsers = () => Object.values(getUsers()).map(u => ({ ...u, ...enrichRoleFields(u, user?.isAdmin === true && u.uuid === user.uuid) }))
 
   // ── Quản trị Vai trò (Sub-Admin) & Gói thành viên (VIP Pro) ─────────────
-  // Chỉ dùng bởi Super Admin (ADMIN_EMAIL) từ panel Quản Trị Vai Trò & Thành
+  // Chỉ dùng bởi Super Admin (ADMIN_EMAIL ở server) từ panel Quản Trị Vai Trò & Thành
   // Viên trong nhóm menu Admin. Không cho phép đổi role của chính Super
-  // Admin (role của Super Admin luôn cố định = 'admin' theo ADMIN_EMAIL).
+  // Admin (role của Super Admin luôn cố định = 'admin' theo cấu hình server).
   const setUserRole = (email, role) => {
-    if (!email || email === ADMIN_EMAIL) return false
+    if (!user?.isAdmin || !email || email === user.email) return false
     const users = getUsers()
     if (!users[email]) return false
     users[email] = { ...users[email], role: role === ROLE_SUB_ADMIN ? ROLE_SUB_ADMIN : 'user' }
     saveUsers(users)
-    setUser(u => (u && u.email === email) ? { ...u, ...enrichRoleFields(users[email]) } : u)
+    setUser(u => (u && u.email === email) ? { ...u, ...enrichRoleFields(users[email], u.isAdmin) } : u)
     return true
   }
 
   const setUserMembership = (email, membership) => {
-    if (!email) return false
+    if (!user?.isAdmin || !email) return false
     const users = getUsers()
     if (!users[email]) return false
     users[email] = { ...users[email], membership: membership === MEMBERSHIP_VIP_PRO ? MEMBERSHIP_VIP_PRO : 'free' }
     saveUsers(users)
-    setUser(u => (u && u.email === email) ? { ...u, ...enrichRoleFields(users[email]) } : u)
+    setUser(u => (u && u.email === email) ? { ...u, ...enrichRoleFields(users[email], u.isAdmin) } : u)
     return true
   }
 

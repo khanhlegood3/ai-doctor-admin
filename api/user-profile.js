@@ -1,3 +1,4 @@
+import { getGoogleAdminAccess, getStoredAdminAccess } from './_lib/adminAccess.js';
 // api/user-profile.js
 // Đăng ký / tra cứu TÊN HIỂN THỊ theo UUID — dùng để LoginPage (trang Đăng
 // ký) tự hiện đúng tên người giới thiệu (referrer) ngay khi User 2 dán/paste
@@ -244,11 +245,23 @@ export default async function handler(req, res) {
         try { body = JSON.parse(body); } catch { body = {}; }
       }
 
+      if (body?.action === 'checkAdminAccess') {
+        res.setHeader('Cache-Control', 'no-store');
+        const uuid = typeof body.uuid === 'string' ? body.uuid.trim() : '';
+        const secret = typeof body.secret === 'string' ? body.secret : '';
+        if (!uuid || uuid.length > 160 || secret.length < 16 || secret.length > 256) {
+          return res.status(200).json({ isAdmin: false });
+        }
+        const doc = await col.findOne({ uuid });
+        return res.status(200).json({ isAdmin: getStoredAdminAccess(doc, secret) });
+      }
+
       if (body?.action === 'loginWithGoogle') {
         try {
           const profile = await verifyGoogleAccessToken(body.accessToken);
           const identity = await linkGoogleIdentity(col, body, profile);
-          return res.status(200).json({ ok: true, ...identity });
+          res.setHeader('Cache-Control', 'no-store');
+          return res.status(200).json({ ok: true, ...identity, isAdmin: getGoogleAdminAccess(profile) });
         } catch (error) {
           // Do not log Google tokens or raw upstream response bodies.
           return res.status(error.status || 503).json({ error: error.status ? error.message : 'Không liên kết được Google. Vui lòng thử lại.' });
