@@ -567,11 +567,11 @@ export default function LoginPage({ onSuccess, onBack, initialMode = 'login', on
           {loading ? '...' : (mode === 'login' ? t('login') : t('register'))}
         </button>
 
-        {/* Admin shortcut — uses Google OAuth profile for khanhlegood1@gmail.com */}
+        {/* Admin uses the same verified Google sign-in; server decides the role. */}
         <div style={{ textAlign: 'center', marginTop: 12 }}>
           <button
             style={{ ...s.switchBtn, fontSize: 11, color: '#9c6fff' }}
-            onClick={() => handle(() => loginWithGoogle('khanhlegood1@gmail.com'))}
+            onClick={() => handle(() => loginWithGoogle())}
           >
             🔑 {t('adminLoginGoogle')}
           </button>

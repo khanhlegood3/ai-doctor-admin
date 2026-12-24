@@ -214,7 +214,7 @@ let selectedPatient = null;
 let showModal = false;
 
 const currentUser = {
-  name:'Nguyễn Admin Khánh',email:'admin@consensus.doctor',
+  name:'Nguyễn Admin Khánh',email:'demo@example.com',
   avatar:'https://ui-avatars.com/api/?name=Admin+Khanh&background=00b8cc&color=fff&size=60',
   role:'admin'
 };
@@ -311,7 +311,7 @@ function renderLogin(){
 
       <div class="auth-divider">${t('or')}</div>
 
-      <input class="auth-input" type="email" placeholder="${t('emailPlaceholder')}" id="email-input" value="admin@consensus.doctor">
+      <input class="auth-input" type="email" placeholder="${t('emailPlaceholder')}" id="email-input" value="demo@example.com">
       <input class="auth-input" type="password" placeholder="${t('passwdPlaceholder')}" id="pwd-input" value="••••••••">
       <div style="text-align:right;margin-bottom:14px">
         <span style="font-size:11px;color:var(--cyan);cursor:pointer">${t('forgotPwd')}</span>
@@ -324,7 +324,7 @@ function renderLogin(){
 
       <div style="margin-top:20px;padding:10px;background:rgba(0,229,255,.05);border-radius:8px;border:1px solid rgba(0,229,255,.15)">
         <div style="font-size:10px;font-family:var(--font-m);color:var(--cyan);margin-bottom:4px">DEMO ADMIN ACCESS</div>
-        <div style="font-size:11px;color:var(--text2)">admin@consensus.doctor · Nhấn bất kỳ nút đăng nhập nào</div>
+        <div style="font-size:11px;color:var(--text2)">demo@example.com · Nhấn bất kỳ nút đăng nhập nào</div>
       </div>
     </div>
   </div>`;
@@ -815,7 +815,7 @@ function renderSettings(){
         <button class="icon-btn" style="margin-left:auto">${t('editProfile')}</button>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px">
-        ${[['Họ tên','Nguyễn Admin Khánh'],['Email','admin@consensus.doctor'],['Đăng nhập qua','Google OAuth'],['Ngôn ngữ',lang==='vi'?'Tiếng Việt':'English'],['Vai trò','Quản trị viên']].map(([l,v])=>`
+        ${[['Họ tên','Nguyễn Admin Khánh'],['Email','demo@example.com'],['Đăng nhập qua','Google OAuth'],['Ngôn ngữ',lang==='vi'?'Tiếng Việt':'English'],['Vai trò','Quản trị viên']].map(([l,v])=>`
         <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)">
           <span style="font-size:11px;color:var(--text3)">${l}</span>
           <span style="font-size:11px;font-weight:600">${v}</span>
